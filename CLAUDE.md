@@ -144,7 +144,7 @@ When porting to a new CC version, use the `upgrade-prompt-patches` skill.
 
 ## Feature Flag Toggles
 
-The gate function name and enabled flags are documented in the patch file itself — see `patches/2.1.260/js-patches/patch-feature-flag-toggles.js` for the current list and retired flag history.
+The gate function name and enabled flags are documented in the patch file itself — see `patches/2.1.330/js-patches/patch-feature-flag-toggles.js` for the current list and retired flag history.
 
 For a full flag inventory for any version, run:
 
