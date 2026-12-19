@@ -2,7 +2,7 @@
   "version": "2.1.353",
   "model": "opus",
   "success": true,
-  "total": 26,
+  "total": 28,
   "passed": [
     "mods-load",
     "modded-turn",
@@ -12,7 +12,6 @@
     "lean-action-caution",
     "lean-write",
     "lean-edit",
-    "lean-memory-rules",
     "lean-toolsearch",
     "bash-background-discipline",
     "lean-bash-git-gh",
@@ -29,7 +28,10 @@
     "env-cli-surfaces",
     "env-platform",
     "env-shell",
-    "env-knowledge-cutoff"
+    "env-knowledge-cutoff",
+    "pronouns",
+    "memory-tail",
+    "monitor-guidance"
   ],
   "failed": [],
   "skipped": []

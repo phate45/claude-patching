@@ -12,6 +12,10 @@ export const FLEET_ENV: Record<string, string> = {
   CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH: '1',
   CLAUDE_CODE_DISABLE_WORKFLOWS: '1',
   CLAUDE_CODE_DISABLE_CRON: '1',
+  // From the fleet's settings.json `env` (.agentic dot_claude/settings.json).
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+  CLAUDE_CODE_DISABLE_ADVISOR_TOOL: '1',
+  CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: '1',
   // Read by the mods.
   CLAUDE_CODE_DISABLED_BUNDLED_SKILLS: '*',
   CLAUDE_CODE_DISABLED_SKILLS: 'fast,usage-credits,cost,deep-research,init,review,security-review,release-notes,'
@@ -19,9 +23,10 @@ export const FLEET_ENV: Record<string, string> = {
     + 'workflows,teleport,remote-env',
   CLAUDE_CODE_PREFER_PROJECT_SKILLS: 'unslop,technical-writing,session-search',
   CLAUDE_CODE_IMMEDIATE_TOOLS: 'AskUserQuestion',
-  CLAUDE_CODE_HIDDEN_AGENTS: 'Plan',
+  CLAUDE_CODE_HIDDEN_AGENTS: 'Plan,statusline-setup',
 }
-export const DISALLOWED = 'NotebookEdit,EnterWorktree,ExitWorktree,Workflow,ReportFindings,EnterPlanMode,ExitPlanMode'
+export const DISALLOWED = 'NotebookEdit,EnterWorktree,ExitWorktree,Workflow,ReportFindings,EnterPlanMode,ExitPlanMode,'
+  + 'RemoteTrigger,PublishPlugin,PushNotification,SavePlugin'
 
 export function binary(version: string): string {
   const bin = join(ROOT, 'upstream', version, 'claude')
@@ -109,7 +114,17 @@ export function render(request: Captured, home: string): string {
   b.system.forEach((s: any, i: number) => {
     if (!s.text.startsWith('x-anthropic-billing-header')) parts.push(`## system ${i}\n${s.text}`)
   })
-  for (const t of b.tools ?? []) parts.push(`## tool ${t.name}\n${t.description ?? ''}`)
+  const texts: string[] = b.messages.flatMap((m: any) =>
+    typeof m.content === 'string' ? [m.content] : m.content.map((c: any) => c.text ?? ''))
+  // The harness un-defers built-ins to check their text; the request's own deferred list (one name per
+  // line, up to a blank line) says which ones a real session loads only through ToolSearch.
+  const HEADER = 'The following deferred tools are now available'
+  const block = texts.find(t => t.includes(HEADER)) ?? ''
+  const listing = block.slice(block.indexOf(HEADER)).split('\n\n')[0]
+  const deferred = new Set(listing.split('\n').slice(1).map(l => l.split(':')[0].trim()))
+  for (const t of b.tools ?? []) {
+    parts.push(`## tool ${t.name}${deferred.has(t.name) ? ' (deferred in real sessions)' : ''}\n${t.description ?? ''}`)
+  }
   b.messages.forEach((m: any, i: number) => {
     const blocks = typeof m.content === 'string' ? [{ text: m.content }] : m.content
     blocks.forEach((c: any, j: number) => c.text && parts.push(`## message ${i}.${j} (${m.role})\n${c.text}`))

@@ -20,8 +20,8 @@ export const register: Register = on => {
   on('prompt.compose', async ($, e, next) => {
     const r = await next(e)
     const sections = r.sections.map(s => ({ ...s, text: applyRules(s.text) }))
-    // A section whose bullets the rules all removed would go out as a bare heading.
-    return { ...r, sections: sections.filter(s => !/^#[^\n]*\s*$/.test(s.text.trim())) }
+    // A section the rules emptied, or cut down to its heading, would go out as noise.
+    return { ...r, sections: sections.filter(s => s.text.trim() !== '' && !/^#[^\n]*$/.test(s.text.trim())) }
   })
 
   // CLAUDE_CODE_IMMEDIATE_TOOLS (CSV) keeps the named tools, MCP ones included, out from behind ToolSearch.
