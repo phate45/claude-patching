@@ -4,8 +4,8 @@ upstream/
 # Written by Claude Code into every loaded plugin
 mods/*/tsconfig.json
 mods/*/.claude-plugin/types/
-harness/expose/tsconfig.json
-harness/expose/.claude-plugin/types/
+harness/*/tsconfig.json
+harness/*/.claude-plugin/types/
 
 # Local settings and personal workflows
 .claude/settings.local.json
