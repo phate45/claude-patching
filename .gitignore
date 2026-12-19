@@ -13,3 +13,6 @@ harness/expose/.claude-plugin/types/
 .claude/scheduled_tasks.lock
 .envrc
 .nvmrc
+
+# Staged releases (justfile `release`)
+release/

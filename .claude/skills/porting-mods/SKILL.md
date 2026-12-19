@@ -5,7 +5,7 @@ description: Bring the mods to a new Claude Code version so the fleet may roll i
 
 # Porting the mods to a new CC version
 
-A port is done when `just check <v>` passes, its `versions/<v>/` is pushed, and `just release` has tagged it. Every step below ends on that kind of observable state.
+A port is done when `just check <v>` passes, its `versions/<v>/` is pushed, and `just release` has tagged and staged it. Every step below ends on that kind of observable state.
 
 ## 1. Fetch and gate
 
@@ -44,8 +44,8 @@ The noise floor: the built-in easel mod sometimes registers its tools before the
 
 ```bash
 git add versions/<v> mods && git commit && git push   # fleet-ready now answers <v>
-just release                                          # tags origin/master cc-<v>-<sha>
-just artifact                                         # the tarball URL the fleet unpacks
+just release                                          # tags origin/master cc-<v>-<sha7>, stages release/<v>/
+just artifact                                         # the staged dir the fleet delivers from
 ```
 
-Done when `just artifact` prints a URL and exits 0. Then write the work log.
+Done when `just artifact` prints `release/<v>` and exits 0. Then write the work log.

@@ -4,13 +4,15 @@
 #     just fetch           pristine binary into upstream/<v>/claude
 #     just check           0  every rule held and the mods ran a turn: versions/<v>/check.json
 #     (fix rules, commit + push)   fleet-ready now answers <v>
-#     just release         tag the verified commit; the fleet unpacks mods/ from that tag
+#     just release         tag the verified commit, stage release/<v>/ (binary + mods.tar)
+#     just artifact        the staged dir the fleet delivers from
 #
 # EXIT CODES ARE THE INTERFACE, following the fleet's convention:
 #   0  ok            2  could not ask (network, missing input) — never "fine"
 #   1  action needed
 #
-# upstream/ holds pristine binaries, gitignored, never written after `fetch`.
+# upstream/ holds pristine binaries, never written after `fetch`; release/ holds
+# staged releases. Both are gitignored.
 
 # NOT `bash -uc`: nounset during rc sourcing breaks on hosts whose /etc/bashrc
 # reads unset variables. Recipes set their own flags once startup is done.
@@ -43,11 +45,32 @@ status:
     if [ -x "upstream/$latest/claude" ]; then echo "fetched: upstream/$latest/claude"; fi
     exit 1
 
-# The tarball URL of the ready version's newest release tag. Stale (exit 1) when
-# mods/ on origin moved past that tag, so the fleet never unpacks an older set
-# than the one that was verified.
-[doc("Print the ready version's mods tarball URL. 0 ok, 1 stale (release again), 2 no release")]
+# The staged release the fleet delivers: release/<v>/ holding the verified stock
+# binary, the mods as `git archive <tag> mods`, SHA256SUMS and the tag. Read-only.
+# Stale (exit 1) when mods/ on origin moved past the newest tag, so the fleet never
+# delivers an older set than the one that was verified.
+[doc("Print the ready version's staged release dir. 0 ok, 1 stale (release again), 2 not released or not staged")]
 artifact:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    export GIT_OPTIONAL_LOCKS=0
+    v=$(just fleet-ready claude) || exit 2
+    tag=$(git tag --list "cc-$v-*" --sort=-creatordate | head -1)
+    [ -n "$tag" ] || { echo "no release for $v; run \`just release\`" >&2; exit 2; }
+    dir="release/$v"
+    for f in claude mods.tar SHA256SUMS tag; do
+        [ -f "$dir/$f" ] || { echo "$dir/$f missing; run \`just release\`" >&2; exit 2; }
+    done
+    [ "$(cat "$dir/tag")" = "$tag" ] || { echo "$dir is staged from $(cat "$dir/tag"), not $tag; run \`just release\`" >&2; exit 2; }
+    (cd "$dir" && sha256sum --quiet -c SHA256SUMS) >&2 || { echo "$dir does not match its SHA256SUMS" >&2; exit 2; }
+    git diff --quiet "$tag" refs/remotes/origin/master -- mods \
+        || { echo "mods changed on origin since $tag; run \`just release\`" >&2; exit 1; }
+    realpath "$dir"
+
+# The same release as a GitHub tarball, for installing the mods without the fleet
+# (a chezmoi `archive` external; see README).
+[doc("Print the ready version's mods tarball URL. 0 ok, 1 stale (release again), 2 no release")]
+artifact-url:
     #!/usr/bin/env bash
     set -uo pipefail
     export GIT_OPTIONAL_LOCKS=0
@@ -114,9 +137,12 @@ test:
 
 # --- releasing -------------------------------------------------------------
 
-# Tags the pushed commit whose check made <v> ready. The tag carries the commit,
-# so a mods-only re-release for the same CC version adds a tag, never moves one.
-[doc("Tag origin/master as the mods release for the ready version. 0 ok, 2 could not release")]
+# Tags the pushed commit whose check made <v> ready, then stages release/<v>/ from
+# that tag. The newest cc-<v>-* tag is reused while mods/ is unchanged since it, so
+# re-running restores a pruned release/ without minting a tag; a mods change adds a
+# tag (it carries the commit) and never moves one. Staging builds in a temp dir and
+# renames it into place, so a half-staged release/<v> is never visible.
+[doc("Tag the ready version's release and stage release/<v>/. 0 ok, 2 could not release")]
 release:
     #!/usr/bin/env bash
     set -uo pipefail
@@ -125,7 +151,30 @@ release:
     head=$(git rev-parse HEAD)
     [ "$head" = "$(git rev-parse refs/remotes/origin/master)" ] || { echo "HEAD is not origin/master; push first" >&2; exit 2; }
     v=$(just fleet-ready claude) || { echo "no ready version on origin/master" >&2; exit 2; }
-    tag="cc-$v-$(git rev-parse --short=7 "$head")"
-    git tag "$tag" "$head" 2>/dev/null || { echo "$tag already exists"; exit 0; }
-    git push -q origin "$tag" || { git tag -d "$tag" >/dev/null; echo "could not push $tag" >&2; exit 2; }
-    echo "$tag"
+    [ -x "upstream/$v/claude" ] || { echo "run \`just fetch $v\`" >&2; exit 2; }
+    tag=$(git tag --list "cc-$v-*" --sort=-creatordate | head -1)
+    if [ -z "$tag" ] || ! git diff --quiet "$tag" "$head" -- mods; then
+        tag="cc-$v-$(git rev-parse --short=7 "$head")"
+        git tag "$tag" "$head" || { echo "could not create $tag" >&2; exit 2; }
+        git push -q origin "$tag" || { git tag -d "$tag" >/dev/null; echo "could not push $tag" >&2; exit 2; }
+    fi
+    mkdir -p release
+    stage=$(mktemp -d "release/.stage-$v-XXXXXX") || exit 2
+    trap 'rm -rf "$stage"' EXIT
+    cp "upstream/$v/claude" "$stage/claude" \
+        && git archive -o "$stage/mods.tar" "$tag" mods \
+        && (cd "$stage" && sha256sum claude mods.tar > SHA256SUMS) \
+        && echo "$tag" > "$stage/tag" \
+        || { echo "could not stage release/$v" >&2; exit 2; }
+    chmod 0755 "$stage"
+    dest="release/$v"
+    if [ -e "$dest" ]; then
+        old=$(mktemp -d "release/.old-$v-XXXXXX") && mv "$dest" "$old/" || { echo "could not move aside $dest" >&2; exit 2; }
+    fi
+    if ! mv "$stage" "$dest"; then
+        [ -n "${old:-}" ] && mv "$old/$v" "$dest"
+        echo "could not move $stage into place" >&2; exit 2
+    fi
+    trap - EXIT
+    [ -n "${old:-}" ] && rm -rf "$old"
+    echo "$tag -> $(realpath "$dest")"

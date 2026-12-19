@@ -43,6 +43,8 @@ Why it is built the way it is, each learned by a wrong capture:
 
 ## Shipping
 
-`just release` tags the pushed commit `cc-<v>-<sha>`; `just artifact` prints `https://github.com/phate45/claude-patching/archive/refs/tags/<tag>.tar.gz`. Machines unpack it with a chezmoi `archive` external: `include = ["*/mods/**"]`, `stripComponents = 2`, `exact = true`, into `~/.claude/mods`, where wclaude loads each folder as a `--plugin-dir`.
+`just release` tags the pushed commit `cc-<v>-<sha7>` (reusing the newest tag while `mods/` is unchanged since it) and stages `release/<v>/`: `claude` (the verified stock binary), `mods.tar` (`git archive <tag> mods`), `SHA256SUMS` and `tag`. The fleet's `playbooks/claude.yml` delivers both from there; `just artifact` is its read-only probe and prints the staged dir. `release/` is gitignored; re-running `just release` restores a pruned one from the same tag. On each machine the mods land in `~/.claude/mods`, where wclaude loads each folder as a `--plugin-dir`.
+
+`just artifact-url` prints the same tag as a GitHub tarball, for installing without the fleet (chezmoi `archive` external, see README).
 
 Solo repo: commit directly to `master`.

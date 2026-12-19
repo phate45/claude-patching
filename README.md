@@ -34,7 +34,7 @@ Or install a released set into `~/.claude/mods` with a chezmoi external, then pa
     exact = true
 ```
 
-`just artifact` prints the URL of the newest release for the version that passed its check.
+`just artifact-url` prints the URL of the newest release for the version that passed its check.
 
 ## Checking a new Claude Code version
 
@@ -46,7 +46,7 @@ just fetch        # pristine linux-x64 binary from npm -> upstream/<v>/claude
 just check        # gate: stock vs modded turn through a capture proxy -> versions/<v>/
 just test         # unit tests for the mods' helpers
 git commit && git push   # `just fleet-ready claude` now answers <v>
-just release      # tag the verified commit
+just release      # tag the verified commit, stage release/<v>/ (stock binary + mods.tar)
 ```
 
 `just check` runs one interactive turn of the untouched binary twice, without and with the mods, and captures what goes over the wire. It passes when every prompt rule matches the stock prompt and is gone from the modded one, and the mods load and answer. `versions/<v>/baseline.md` is the full stock prompt of that version, so diffing two versions shows what Anthropic changed.
