@@ -1,33 +1,24 @@
-# The patch set's build choreography.
-#
-# A new CC version flows through here without ever touching a live install:
+# The mods' release choreography. A new CC version flows through here:
 #
 #     just status          1  npm has a version the fleet is not on
 #     just fetch           pristine binary into upstream/<v>/claude
-#     just port            3  broken patches: the porting-patches skill takes over
-#     just check           0  full gate passed, patches/<v>/check.json written
-#     (commit + push)      fleet-ready now answers <v>
-#     just build           patched binary into release/<v>/claude
-#     just smoke           the artifact loads, carries its patches, and runs a turn
-#     (fleet rolls out)    via `just artifact`
+#     just check           0  every rule held and the mods ran a turn: versions/<v>/check.json
+#     (fix rules, commit + push)   fleet-ready now answers <v>
+#     just release         tag the verified commit; the fleet unpacks mods/ from that tag
 #
 # EXIT CODES ARE THE INTERFACE, following the fleet's convention:
 #   0  ok            2  could not ask (network, missing input) — never "fine"
-#   1  action needed 3  human or agent needed
+#   1  action needed
 #
-# upstream/ holds pristine binaries and is never written after `fetch`; release/
-# holds patched artifacts. Both are gitignored. The live install is only ever
-# read, by `just live`.
+# upstream/ holds pristine binaries, gitignored, never written after `fetch`.
 
 # NOT `bash -uc`: nounset during rc sourcing breaks on hosts whose /etc/bashrc
 # reads unset variables. Recipes set their own flags once startup is done.
 set shell := ["bash", "-c"]
 
-# The bundle-heavy stages OOM on node's default heap.
-export NODE_OPTIONS := "--max-old-space-size=8192"
-
 package := "@anthropic-ai/claude-code"
 platform_package := "@anthropic-ai/claude-code-linux-x64"
+repo := "phate45/claude-patching"
 
 [private]
 default:
@@ -35,12 +26,12 @@ default:
 
 # --- reading -------------------------------------------------------------
 
-# Newest CC version whose patch set passed a full --check on cached origin/master (fleet probe contract).
+# Newest CC version whose mods passed a full check on cached origin/master (fleet probe contract).
 fleet-ready tool:
     @scripts/fleet-ready.sh {{quote(tool)}}
 
 # The only network read besides `fetch`. Compares npm's latest against what the
-# fleet may roll out, so it answers "is there porting to do".
+# fleet may roll out, so it answers "is there checking to do".
 [doc("Is there a CC version the fleet is not on? 0 current, 1 update available, 2 could not ask")]
 status:
     #!/usr/bin/env bash
@@ -52,21 +43,26 @@ status:
     if [ -x "upstream/$latest/claude" ]; then echo "fetched: upstream/$latest/claude"; fi
     exit 1
 
-# Read-only by construction: --status extracts the live binary's JS to a temp
-# file and reports its patch marker. Nothing here writes next to the install.
-[doc("Report the live installs' versions and whether they are patched")]
-live:
-    @node claude-patching.js --status
+# The tarball URL of the ready version's newest release tag. Stale (exit 1) when
+# mods/ on origin moved past that tag, so the fleet never unpacks an older set
+# than the one that was verified.
+[doc("Print the ready version's mods tarball URL. 0 ok, 1 stale (release again), 2 no release")]
+artifact:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    export GIT_OPTIONAL_LOCKS=0
+    v=$(just fleet-ready claude) || exit 2
+    tag=$(git tag --list "cc-$v-*" --sort=-creatordate | head -1)
+    [ -n "$tag" ] || { echo "no release for $v; run \`just release\`" >&2; exit 2; }
+    git diff --quiet "$tag" refs/remotes/origin/master -- mods \
+        || { echo "mods changed on origin since $tag; run \`just release\`" >&2; exit 1; }
+    echo "https://github.com/{{ repo }}/archive/refs/tags/$tag.tar.gz"
 
 # --- preparing -------------------------------------------------------------
 
 # The npm platform package is the source because it is versioned, immutable and
 # integrity-checked: `npm pack` verifies the tarball against the registry's
-# sha512 before it lands. Its `claude` is the same Bun ELF the native installer
-# ships. pack.json keeps that integrity for the build manifest.
-#
-# The binary lands read-only, and every later stage reads it through --binary,
-# which refuses to write to its input.
+# sha512 before it lands. Its `claude` is the same Bun ELF the native installer ships.
 [doc("Download the pristine CC binary for a version (default: npm latest) into upstream/<v>/. 0 ok, 2 could not fetch")]
 fetch version="":
     #!/usr/bin/env bash
@@ -88,7 +84,7 @@ fetch version="":
     jq '.[0] | {name, version, integrity, shasum}' "$work/pack.json" > "$dest/pack.json"
     echo "$dest/claude"
 
-# Newest fetched version, the default for port and check.
+# Newest fetched version, the default for check.
 [private]
 fetched:
     #!/usr/bin/env bash
@@ -97,106 +93,39 @@ fetched:
     [ -n "$v" ] || { echo "nothing fetched; run \`just fetch\`" >&2; exit 2; }
     echo "$v"
 
-# --port skips the chunk-scope stage, so a green port is not a finished one:
-# `just check` is. A red port maps to 3 because fixing patches is agent work
-# (the porting-patches skill reads this output).
-[doc("Setup + init + scans + pattern check against upstream/<v>. 0 green, 2 could not run, 3 broken patches")]
-port version="":
-    #!/usr/bin/env bash
-    set -uo pipefail
-    v="{{ version }}"; [ -n "$v" ] || v=$(just fetched) || exit 2
-    [ -x "upstream/$v/claude" ] || { echo "run \`just fetch $v\`" >&2; exit 2; }
-    node claude-patching.js --binary "upstream/$v/claude" --port
-    case $? in 0) exit 0 ;; 1) exit 3 ;; *) exit 2 ;; esac
+# --- checking --------------------------------------------------------------
 
-# The full gate, chunk scope included. On a clean pass against the version's own
-# patch set it writes patches/<v>/check.json, which is what fleet-ready reads
-# once pushed.
-[doc("Full gate against upstream/<v>, writing patches/<v>/check.json. 0 pass, 1 fail, 2 could not run")]
+# The gate. One interactive turn of the pristine binary without and with the
+# mods, captured through a local proxy; every prompt-trim rule must match the
+# stock request and be gone from the modded one, and the mods must load and
+# answer. Writes versions/<v>/{baseline,modded}.md and check.json, which is what
+# fleet-ready reads once pushed. Uses the fleet setup-token and tmux.
+[doc("Gate the mods against upstream/<v>. 0 pass, 1 fail, 2 could not run")]
 check version="":
     #!/usr/bin/env bash
     set -uo pipefail
     v="{{ version }}"; [ -n "$v" ] || v=$(just fetched) || exit 2
-    [ -x "upstream/$v/claude" ] || { echo "run \`just fetch $v\`" >&2; exit 2; }
-    [ -f "patches/$v/index.json" ] || { echo "no patches/$v; run \`just port $v\`" >&2; exit 2; }
-    node claude-patching.js --binary "upstream/$v/claude" --check
+    bun harness/check.ts "$v"
 
-# --- cooking ---------------------------------------------------------------
+# The mods' own logic, offline: no binary, no network.
+[doc("Unit tests for the mods' pure helpers. 0 pass, 1 fail")]
+test:
+    @bun test ./tests
 
-# The artifact must be traceable to pushed code, so the build refuses a dirty
-# tree and a HEAD that is not cached origin/master, and builds exactly the
-# version fleet-ready answers. A version that is not ready cannot be cooked.
-#
-# release/<v>/ is cleared first so the checks at the end cannot pass on a
-# previous build's bytes. Older versions stay as rollback points.
-[doc("Patch upstream/<ready>/claude into release/<ready>/. 0 ok, 2 could not build")]
-build:
+# --- releasing -------------------------------------------------------------
+
+# Tags the pushed commit whose check made <v> ready. The tag carries the commit,
+# so a mods-only re-release for the same CC version adds a tag, never moves one.
+[doc("Tag origin/master as the mods release for the ready version. 0 ok, 2 could not release")]
+release:
     #!/usr/bin/env bash
     set -uo pipefail
-    [ -z "$(git status --porcelain)" ] || { echo "working tree is dirty; refusing to build" >&2; exit 2; }
+    [ -z "$(git status --porcelain)" ] || { echo "working tree is dirty; refusing to release" >&2; exit 2; }
+    git fetch -q origin || { echo "could not reach origin" >&2; exit 2; }
     head=$(git rev-parse HEAD)
-    [ "$head" = "$(git rev-parse refs/remotes/origin/master)" ] \
-        || { echo "HEAD is not origin/master; push first" >&2; exit 2; }
+    [ "$head" = "$(git rev-parse refs/remotes/origin/master)" ] || { echo "HEAD is not origin/master; push first" >&2; exit 2; }
     v=$(just fleet-ready claude) || { echo "no ready version on origin/master" >&2; exit 2; }
-    src="upstream/$v/claude"
-    [ -x "$src" ] || { echo "run \`just fetch $v\`" >&2; exit 2; }
-    out="release/$v"
-    rm -rf "$out"
-    mkdir -p "$out"
-    node claude-patching.js --binary "$src" --apply --out "$out/claude" || { rm -rf "$out"; exit 2; }
-    [ -x "$out/claude" ] || { echo "built no binary at $out/claude" >&2; exit 2; }
-    (cd "$out" && sha256sum claude > claude.sha256)
-    jq -n --arg v "$v" --arg commit "$head" --arg sha "$(cut -d' ' -f1 "$out/claude.sha256")" \
-        --slurpfile pack "upstream/$v/pack.json" --slurpfile check "patches/$v/check.json" \
-        '{version: $v, commit: $commit, sha256: $sha, source: $pack[0], patches: $check[0].passed}' \
-        > "$out/manifest.json"
-    realpath "$out/claude"
-
-# The only check that runs the ARTIFACT. --version proves it loads; the patch
-# marker proves the build applied what the manifest claims; the turn proves a
-# real request survives the patched render and request paths.
-#
-# The turn runs from an empty temp dir with project-only settings, so the user's
-# hooks, plugins and MCP servers stay out of it, and persists no session. It
-# needs this machine's claude.ai login, which is why it is not `--bare`.
-[doc("Run release/<v>/claude: version, embedded patches, one headless turn. 0 pass, 1 fail, 2 could not run")]
-smoke version="":
-    #!/usr/bin/env bash
-    set -uo pipefail
-    v="{{ version }}"; [ -n "$v" ] || v=$(just fleet-ready claude) || exit 2
-    dir="release/$v"
-    [ -x "$dir/claude" ] || { echo "no artifact; run \`just build\`" >&2; exit 2; }
-    bin=$(realpath "$dir/claude")
-    (cd "$dir" && sha256sum --quiet -c claude.sha256) || { echo "artifact does not match its checksum" >&2; exit 1; }
-    reported=$("$bin" --version 2>&1 | head -1)
-    [[ $reported == "$v "* ]] || { echo "artifact reports '$reported', not $v" >&2; exit 1; }
-    echo "version: $reported"
-    embedded=$(CLAUDECODE=1 node claude-patching.js --binary "$bin" --status | jq -c '.installs.native.patches | sort')
-    expected=$(jq -c '.patches | sort' "$dir/manifest.json")
-    [ "$embedded" = "$expected" ] || { echo "embedded patches $embedded differ from manifest $expected" >&2; exit 1; }
-    echo "patches: $(jq length <<< "$embedded") embedded"
-    work=$(mktemp -d)
-    trap 'rm -rf "$work"' EXIT
-    answer=$(cd "$work" && env -u CLAUDECODE DISABLE_AUTOUPDATER=1 timeout 180 "$bin" -p "Reply with exactly: hello world" \
-        --model haiku --max-turns 1 --setting-sources project --strict-mcp-config --no-session-persistence 2>&1) \
-        || { echo "turn failed: $answer" >&2; exit 1; }
-    [[ ${answer,,} == *"hello world"* ]] || { echo "unexpected answer: $answer" >&2; exit 1; }
-    echo "turn: $answer"
-    echo "SMOKE PASS"
-
-# What the fleet distributes: the ready version's artifact, checksum-verified,
-# built from the same patch inputs origin/master holds now. Inputs that moved
-# since the build make it stale rather than absent.
-[doc("Print the ready version's artifact path. 0 ok, 1 stale (rebuild), 2 no artifact")]
-artifact:
-    #!/usr/bin/env bash
-    set -uo pipefail
-    export GIT_OPTIONAL_LOCKS=0
-    v=$(just fleet-ready claude) || exit 2
-    dir="release/$v"
-    [ -x "$dir/claude" ] || { echo "no artifact for $v" >&2; exit 2; }
-    (cd "$dir" && sha256sum --quiet -c claude.sha256) || { echo "artifact does not match its checksum" >&2; exit 2; }
-    built=$(jq -er .commit "$dir/manifest.json") || { echo "unreadable manifest" >&2; exit 2; }
-    git diff --quiet "$built" refs/remotes/origin/master -- patches lib claude-patching.js \
-        || { echo "patch inputs changed since $built; rebuild" >&2; exit 1; }
-    realpath "$dir/claude"
+    tag="cc-$v-$(git rev-parse --short=7 "$head")"
+    git tag "$tag" "$head" 2>/dev/null || { echo "$tag already exists"; exit 0; }
+    git push -q origin "$tag" || { git tag -d "$tag" >/dev/null; echo "could not push $tag" >&2; exit 2; }
+    echo "$tag"

@@ -1,0 +1,1 @@
+{ "name": "harness-expose", "version": "1.0.0", "license": "MIT", "description": "Harness only: un-defers every tool so its description is on the wire for checking" }

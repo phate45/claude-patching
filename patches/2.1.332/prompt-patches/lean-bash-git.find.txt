@@ -1,3 +1,0 @@
-${__R__?"":"\n- Use the `gh` CLI for GitHub operations (PRs, issues, API)."}
-- ${__NOTIFY__}.
-- Commit or push only when the user asks. If on the default branch, branch first.

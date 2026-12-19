@@ -1,0 +1,6 @@
+{
+  "name": "prompt-trim",
+  "version": "1.0.0",
+  "license": "MIT",
+  "description": "Trims and rewrites the system prompt, tool descriptions, context blocks and reminders"
+}

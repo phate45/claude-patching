@@ -1,1 +1,0 @@
-get whenToUse(){return`For questions about Claude Code, Agent SDK, or Claude API.${__GATE__()?"":" Check for existing agent to resume before spawning new."}`

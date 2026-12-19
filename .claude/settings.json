@@ -4,14 +4,13 @@
   },
   "permissions": {
     "allow": [
-      "Bash(git pull:*)",
-      "Bash(node apply-patches.js:*)",
-      "Bash(ast-grep:*)",
-      "Skill(ast-grep)",
-      "Skill(patch-setup)",
-      "Bash(js-beautify:*)",
-      "Bash(sed:*)",
-      "Bash(./chunk-pretty.sh:*)"
+      "Bash(just status)",
+      "Bash(just fetch:*)",
+      "Bash(just check:*)",
+      "Bash(just test)",
+      "Bash(just fleet-ready:*)",
+      "Bash(just artifact)",
+      "Bash(bun harness/check.ts:*)"
     ]
   }
 }
