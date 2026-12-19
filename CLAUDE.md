@@ -13,7 +13,10 @@ The binary-patching era (regex patches over the extracted JS, through CC 2.1.337
 | `mods/input/` | Prompt abbreviations; trigger-phrase directives |
 | `mods/ui/` | Random session color |
 | `harness/check.ts` | The gate (see below) |
+| `harness/kit.ts` | `just kit`: run a pristine binary hermetically (`--fleet`, `--capture <dir>`, `--cwd <dir>`), or summarise the mods API (`api <nouns>`) |
+| `harness/lib.ts` | What the gate and the kit share: fleet launch config, hermetic HOME, launch command, capture proxy, render |
 | `harness/expose/` | Harness-only mod: un-defers built-in tools so their descriptions are checkable |
+| `harness/probe/` | Kit-only mod: dumps what each hook saw to `/tmp/cc-probe` |
 | `versions/<v>/` | Per-version record: `baseline.md`, `modded.md`, `check.json` |
 | `tests/` | `bun test` over the mods' pure helpers |
 | `scripts/fleet-ready.sh` | The fleet probe behind `just fleet-ready claude` |
@@ -29,10 +32,13 @@ Why it is built the way it is, each learned by a wrong capture:
 - **Interactive, not `-p`.** Headless sessions get a different system prompt and no AskUserQuestion, plan-mode or EndConversation tools.
 - **`_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL=1`.** Without it CC treats the proxy as a gateway: fewer betas, a different prompt.
 - **HOME is a fresh dir under `/tmp`.** CC reads instruction files from every ancestor of the working dir, so a scratch dir under `$HOME` pulls in `~/.claude/CLAUDE.md` as project instructions.
-- **`FLEET_ENV` mirrors wclaude** (`~/.local/bin/wclaude`, from dotfiles): the fixed env, the disallowed tools, and the env the mods read. When wclaude changes, update it here too.
+- **`FLEET_ENV` (in `harness/lib.ts`) mirrors wclaude** (`~/.local/bin/wclaude`, from dotfiles): the fixed env, the disallowed tools, and the env the mods read. When wclaude changes, update it here too.
 - Auth is the fleet setup-token at `~/.config/fleet/secrets/claude-oauth`; checks run on Opus.
 
 ## Mods gotchas
+
+Verify a hook's behaviour before relying on it: `just kit run <v> --fleet --capture /tmp/x -- -p '<prompt>' --plugin-dir harness/probe` shows what each hook saw (`/tmp/cc-probe`) and what went over the wire (`/tmp/x/main.md`). Interactive-only behaviour needs the same run without `-p`, inside tmux.
+
 
 - **API reference:** after any `just check`, each mod holds `.claude-plugin/types/claude-code/index.d.ts`, the declarations embedded in the version that ran (gitignored, written by CC). The upstream examples are the built-in mods in `anthropics/claude-code` under `mods/`.
 - **`$` may only be passed to a top-level function declaration.** The loader checks this statically and refuses the module otherwise; `const f = ($) => …` fails.

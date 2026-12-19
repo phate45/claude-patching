@@ -22,7 +22,7 @@ Done when you hold the FAIL list (or a PASS). `versions/<v>/baseline.md` is the 
 Each FAIL names one check:
 
 - **`<rule id>: find not in the stock request`**: upstream rewrote or removed the text the rule targets. Find the new wording in `baseline.md` (grep a phrase that survived). If the passage still exists, re-anchor the rule's `find` on the new stock text, byte-exact, and keep the intent of its `replace`. If the passage is gone, delete the rule. Either way, record which in the commit message.
-- **`<rule id>: find still in the modded request`**: the rule's hook never saw that text. The text lives on a surface `prompt-trim` does not rewrite yet; find which one in `modded.md` (system section, tool description, attachment, system-role message) and check the mods API for the event that carries it.
+- **`<rule id>: find still in the modded request`**: the rule's hook never saw that text. The text lives on a surface `prompt-trim` does not rewrite yet; find which one in `modded.md` (system section, tool description, attachment, system-role message), look up the event that carries it (`just kit api prompt,tool`), and confirm with a probe run (CLAUDE.md, *Mods gotchas*).
 - **`mods-load`**: a module was refused at load; the reason is CC's own message. Usually the `$` rule (see CLAUDE.md, *Mods gotchas*) or an API change.
 - **`modded-turn`**: the turn did not answer; the pane tail is in the reason.
 

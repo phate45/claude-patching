@@ -135,6 +135,13 @@ check version="":
 test:
     @bun test ./tests
 
+# Hermetic experiments for writing and fixing mods: `just kit run <v> [--fleet] [--capture <dir>]
+# [--cwd <dir>] [-- <claude args>]` or `just kit api <nouns>`. Usage in harness/kit.ts.
+[doc("Run a pristine binary hermetically, or summarise the mods API. Exit is the run's own")]
+[positional-arguments]
+kit *args:
+    @bun harness/kit.ts "$@"
+
 # --- releasing -------------------------------------------------------------
 
 # Tags the pushed commit whose check made <v> ready, then stages release/<v>/ from

@@ -1,0 +1,6 @@
+{
+  "name": "harness-probe",
+  "version": "1.0.0",
+  "license": "MIT",
+  "description": "Kit only: dumps what each hook saw to /tmp/cc-probe"
+}
