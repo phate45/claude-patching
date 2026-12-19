@@ -2,8 +2,8 @@
 // capture the first main request of each, and judge every prompt-trim rule: its find must occur
 // in the stock request and must be gone from the modded one.
 //
-// Usage: bun harness/check.ts <version> [--model <alias>]
-// Writes versions/<v>/{baseline.md,modded.md,check.json}. Exit 0 pass, 1 fail, 2 could not run.
+// Usage: bun harness/check.ts <version> [--model <alias>] [--out <dir>]
+// Writes versions/<v>/{baseline.md,modded.md,check.json}, or into --out for a look that is not the gate. Exit 0 pass, 1 fail, 2 could not run.
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { binary, DISALLOWED, FLEET_ENV, launchCommand, makeHome, modDirs, render, ROOT, shq, startProxy } from './lib'
@@ -16,7 +16,7 @@ function die(msg: string): never {
 }
 
 const args = process.argv.slice(2)
-const version = args[0] ?? die('usage: bun harness/check.ts <version> [--model <alias>]')
+const version = args[0] ?? die('usage: bun harness/check.ts <version> [--model <alias>] [--out <dir>]')
 const model = args.includes('--model') ? args[args.indexOf('--model') + 1] : 'opus'
 let bin: string
 try {
@@ -86,7 +86,7 @@ for (const r of RULES) {
   else passed.push(r.id)
 }
 
-const dir = join(ROOT, 'versions', version)
+const dir = args.includes('--out') ? args[args.indexOf('--out') + 1] : join(ROOT, 'versions', version)
 mkdirSync(dir, { recursive: true })
 writeFileSync(join(dir, 'baseline.md'), baseText)
 writeFileSync(join(dir, 'modded.md'), modText)
