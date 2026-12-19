@@ -9,7 +9,7 @@ The binary-patching era (regex patches over the extracted JS, through CC 2.1.337
 | Path | What |
 |------|------|
 | `mods/prompt-trim/` | Rewrites what the model is sent: `hooks/rules.ts` (find/replace rules over system sections, tool descriptions, attachments) plus code paths in `register.ts` (context blocks, instruction-file dedup, hook envelope, reminders, `CLAUDE_CODE_IMMEDIATE_TOOLS`) |
-| `mods/agents-skills/` | Explore defaults to sonnet; project skills beat personal ones; skills disabled per session |
+| `mods/agents-skills/` | Explore defaults to sonnet; hidden agent types; project skills beat personal ones; skills disabled per session |
 | `mods/input/` | Prompt abbreviations; trigger-phrase directives |
 | `mods/ui/` | Random session color |
 | `harness/check.ts` | The gate (see below) |

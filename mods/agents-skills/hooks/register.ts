@@ -46,6 +46,12 @@ async function projectSkillBody($: any, name: string): Promise<string | null> {
 }
 
 export const register: Register = on => {
+  // CLAUDE_CODE_HIDDEN_AGENTS (CSV of agent types) leaves them out of the listing and refuses their dispatch.
+  on('agent.offer', async ($, e, next) => {
+    const hidden = csv(await $.env.get('CLAUDE_CODE_HIDDEN_AGENTS'))
+    return hidden.has(e.agent) ? { isOffered: false } : next(e)
+  })
+
   // Explore runs on sonnet unless the caller chose a model.
   on('agent.spawn', async ($, e, next) =>
     next(e.subagentType === 'Explore' && e.model === undefined ? { ...e, model: 'sonnet' } : e))

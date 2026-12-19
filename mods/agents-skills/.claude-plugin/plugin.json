@@ -2,5 +2,5 @@
   "name": "agents-skills",
   "version": "1.0.0",
   "license": "MIT",
-  "description": "Explore defaults to sonnet; project skills win name collisions; skills can be disabled per session"
+  "description": "Explore defaults to sonnet; agent types can be hidden; project skills win name collisions; skills can be disabled per session"
 }

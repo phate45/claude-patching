@@ -24,6 +24,7 @@ const FLEET_ENV: Record<string, string> = {
     + 'workflows,teleport,remote-env',
   CLAUDE_CODE_PREFER_PROJECT_SKILLS: 'unslop,technical-writing,session-search',
   CLAUDE_CODE_IMMEDIATE_TOOLS: 'AskUserQuestion',
+  CLAUDE_CODE_HIDDEN_AGENTS: 'Plan',
 }
 const DISALLOWED = 'NotebookEdit,EnterWorktree,ExitWorktree,Workflow,ReportFindings,EnterPlanMode,ExitPlanMode'
 

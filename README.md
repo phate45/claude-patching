@@ -9,7 +9,7 @@ My Claude Code adjustments, shipped as [mods](https://github.com/anthropics/clau
 | Mod | What it does | Configured by |
 |-----|--------------|---------------|
 | `prompt-trim` | Shortens the system prompt and tool descriptions (`hooks/rules.ts`); drops the stale date, email and noise lines from the environment block; dedups instruction files loaded twice; strips the `hook success:` envelope; keeps chosen tools out from behind ToolSearch | `CLAUDE_CODE_IMMEDIATE_TOOLS` (CSV of tool names) |
-| `agents-skills` | Explore runs on sonnet unless the caller picks a model; a project skill beats a personal one of the same name; skills can be disabled for a session (hidden from the model's listing and refused by the Skill tool; named ones also leave the `/` menu) | `CLAUDE_CODE_PREFER_PROJECT_SKILLS`, `CLAUDE_CODE_DISABLED_SKILLS`, `CLAUDE_CODE_DISABLED_BUNDLED_SKILLS` (CSV; `*` = all) |
+| `agents-skills` | Explore runs on sonnet unless the caller picks a model; agent types can be hidden from the model (out of the listing, dispatch refused); a project skill beats a personal one of the same name; skills can be disabled for a session (hidden from the model's listing and refused by the Skill tool; named ones also leave the `/` menu) | `CLAUDE_CODE_HIDDEN_AGENTS`, `CLAUDE_CODE_PREFER_PROJECT_SKILLS`, `CLAUDE_CODE_DISABLED_SKILLS`, `CLAUDE_CODE_DISABLED_BUNDLED_SKILLS` (CSV; `*` = all) |
 | `input` | Fish-style abbreviations (`gs` → `git status`, or `/regex` keys with `$1`); "full send" appends an autonomy directive | `CLAUDE_CODE_ABBREVIATIONS` (JSON object) |
 | `ui` | A random session color, so concurrent sessions are told apart | — |
 
