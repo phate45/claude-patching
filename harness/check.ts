@@ -25,7 +25,7 @@ const FLEET_ENV: Record<string, string> = {
   CLAUDE_CODE_PREFER_PROJECT_SKILLS: 'unslop,technical-writing,session-search',
   CLAUDE_CODE_IMMEDIATE_TOOLS: 'AskUserQuestion',
 }
-const DISALLOWED = 'NotebookEdit,EnterWorktree,ExitWorktree,Workflow,ReportFindings'
+const DISALLOWED = 'NotebookEdit,EnterWorktree,ExitWorktree,Workflow,ReportFindings,EnterPlanMode,ExitPlanMode'
 
 function die(msg: string): never {
   console.error(`check: ${msg}`)

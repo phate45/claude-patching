@@ -2,7 +2,7 @@
   "version": "2.1.353",
   "model": "opus",
   "success": true,
-  "total": 27,
+  "total": 26,
   "passed": [
     "mods-load",
     "modded-turn",
@@ -22,7 +22,6 @@
     "lean-harness-tail",
     "agent-tool-intro",
     "askuserquestion",
-    "exitplanmode",
     "lean-read-head",
     "lean-read-media",
     "fast-mode-info",
